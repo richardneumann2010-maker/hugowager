@@ -1,0 +1,7 @@
+HUGO_MODE=test
+HUGO_CLIENT_ID=replace-with-test-client-id
+HUGO_CLIENT_SECRET=replace-with-hsmp-secret
+HUGO_API_TOKEN=hsmp_test_replace-with-key
+HUGO_REDIRECT_URI=http://localhost:8788/auth/callback
+HUGO_RETURN_URL=http://localhost:8788/pay/return
+SESSION_SECRET=replace-with-a-long-random-secret
