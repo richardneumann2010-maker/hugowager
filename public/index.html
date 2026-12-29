@@ -87,5 +87,6 @@
     document.querySelector('.sort').onclick=()=>{rows.sort((a,b)=>b.stake-a.stake);render()};document.getElementById('close').onclick=document.getElementById('modalOk').onclick=closeModal;document.getElementById('modal').onclick=e=>{if(e.target.id==='modal')closeModal()};
     load();setInterval(()=>{if(!document.hidden)load()},3000);
   </script>
+  <script src="/ticket-moderation.js"></script>
 </body>
 </html>

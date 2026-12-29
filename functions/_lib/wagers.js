@@ -1,10 +1,10 @@
 import { error, json, readJson, randomId, assertSameOrigin } from './http.js';
 import { getSession, requireSession } from './auth.js';
 import { createPayment, hugoApi } from './hugo.js';
-import { createDisputeTicket } from './tickets.js';
+import { createDisputeTicket, roleFor } from './tickets.js';
 
 const kits = ['Sword', 'Axe', 'Mace', 'UHC', 'Netherite OP', 'Pot', 'SMP', 'HugoSMP', 'Vanilla'];
-const cols = 'id, pot, kit, stake, status, creator_sub, players_json, payment_ids_json, payment_states_json, vote0, vote1, winner_index, created_at, updated_at';
+const cols = 'id, pot, kit, stake, status, creator_sub, players_json, payment_ids_json, payment_states_json, vote0, vote1, winner_index, decided_by_sub, created_at, updated_at';
 export const parse = row => row && ({ ...row, players: JSON.parse(row.players_json), paymentIds: JSON.parse(row.payment_ids_json), paymentStates: JSON.parse(row.payment_states_json) });
 export const getWager = (db, id) => db.prepare(`SELECT ${cols} FROM wagers WHERE id = ?`).bind(id).first().then(parse);
 export function publicWager(w, mine = false) { return { id: w.id, kit: w.kit, stake: w.stake, status: w.status, createdAt: w.created_at, players: w.players.map(p => ({ name: p.name })), mine }; }
@@ -16,7 +16,8 @@ async function update(db, w) {
 export async function refresh(env, db, w) {
   if (w.status === 'settling') {
     const pot = await hugoApi(env, `/v1/pots/${encodeURIComponent(w.pot)}`);
-    if (pot.state === 'settled') { w.status = 'settled'; w.winner_index = w.vote0; }
+    if (pot.state === 'settled') { w.status = 'settled'; w.winner_index ??= w.vote0; }
+    else if (w.decided_by_sub) return w;
     else w.status = 'active';
     await update(db, w); return w;
   }
@@ -66,7 +67,7 @@ export async function createWager(request, env) {
   try {
     const payment = await createPayment(env, { order: `hw_${id}_a`, payer: auth.session.user.sub, amount, pot, kit });
     const players = [{ sub: auth.session.user.sub, name: auth.session.user.name }];
-    await env.WAGER_DB.prepare(`INSERT INTO wagers (${cols}) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)`).bind(id, pot, kit, amount, 'open', auth.session.user.sub, JSON.stringify(players), JSON.stringify([payment.id]), JSON.stringify([payment.state]), null, null, null, now, now).run();
+    await env.WAGER_DB.prepare(`INSERT INTO wagers (${cols}) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`).bind(id, pot, kit, amount, 'open', auth.session.user.sub, JSON.stringify(players), JSON.stringify([payment.id]), JSON.stringify([payment.state]), null, null, null, null, now, now).run();
     const wager = await getWager(env.WAGER_DB, id);
     return json({ wager: publicWager(wager, true), paymentUrl: payment.url, paymentState: payment.state }, 201);
   } catch (e) { return problem(e); }
@@ -141,11 +142,12 @@ export async function reportResult(request, env, id) {
     if (w.status === 'settling') {
       const pot = await hugoApi(env, `/v1/pots/${encodeURIComponent(w.pot)}`);
       if (pot.state === 'settled') {
-        const winnerIndex = w.vote0;
+        const winnerIndex = w.winner_index ?? w.vote0;
         await db.prepare("UPDATE wagers SET status='settled', winner_index=?, updated_at=? WHERE id=? AND status='settling'").bind(winnerIndex, new Date().toISOString(), id).run();
         w = await getWager(db, id);
         return json({ status: w.status, confirmed: 2, winner: w.players[w.winner_index].name });
       }
+      if (w.decided_by_sub) return error('Die Moderationsentscheidung wird noch über HugoPay abgeglichen. Bitte später erneut prüfen.', 409);
       await db.prepare("UPDATE wagers SET status='active', updated_at=? WHERE id=? AND status='settling'").bind(new Date().toISOString(), id).run();
       w = await getWager(db, id);
     }
@@ -173,5 +175,50 @@ export async function reportResult(request, env, id) {
     }
     w = await getWager(db, id);
     return json({ status: w.status, confirmed: Number(w.vote0 !== null) + Number(w.vote1 !== null), winner: w.status === 'settled' ? w.players[w.winner_index].name : null });
+  } catch (e) { return problem(e); }
+}
+
+export async function moderateResult(request, env, id) {
+  if (!assertSameOrigin(request)) return error('Ungültige Anfragequelle.', 403);
+  const auth = await requireSession(request, env); if (auth.response) return auth.response;
+  let data; try { data = await readJson(request); } catch (e) { return error(e.message, 400); }
+  const winnerIndex = Number(data.winnerIndex);
+  if (![0, 1].includes(winnerIndex)) return error('Ungültige Gewinnerauswahl.', 400);
+  const db = env.WAGER_DB;
+  try {
+    const role = await roleFor(db, auth.session.user);
+    if (!role) return error('Nur Owner und Moderatoren dürfen ein streitiges Ergebnis entscheiden.', 403);
+    const w = await getWager(db, id);
+    if (!w) return error('Wager nicht gefunden.', 404);
+    if (w.status !== 'disputed' || w.players.length !== 2) return error('Dieses Duell ist nicht mehr offen für eine Moderationsentscheidung.', 409);
+    const now = new Date().toISOString();
+    const lock = await db.prepare(
+      "UPDATE wagers SET status='settling', winner_index=?, decided_by_sub=?, updated_at=? WHERE id=? AND status='disputed'"
+    ).bind(winnerIndex, auth.session.user.sub, now, id).run();
+    if (!lock.meta?.changes) return error('Das Duell wird bereits bearbeitet. Bitte Tickets aktualisieren.', 409);
+    try {
+      const pot = await hugoApi(env, `/v1/pots/${encodeURIComponent(w.pot)}`);
+      if (pot.state === 'settled') {
+        await db.prepare("UPDATE wagers SET status='settled', updated_at=? WHERE id=? AND status='settling'").bind(new Date().toISOString(), id).run();
+        return json({ status: 'settled', winner: w.players[winnerIndex].name });
+      }
+      await hugoApi(env, `/v1/pots/${encodeURIComponent(w.pot)}/settle`, {
+        method: 'POST',
+        body: { to: [{ sub: w.players[winnerIndex].sub, amount: pot.to_share }] },
+      });
+      await db.prepare("UPDATE wagers SET status='settled', updated_at=? WHERE id=? AND status='settling'").bind(new Date().toISOString(), id).run();
+      return json({ status: 'settled', winner: w.players[winnerIndex].name });
+    } catch (e) {
+      // Reconcile an ambiguous API response before allowing another decision.
+      try {
+        const pot = await hugoApi(env, `/v1/pots/${encodeURIComponent(w.pot)}`);
+        if (pot.state === 'settled') {
+          await db.prepare("UPDATE wagers SET status='settled', updated_at=? WHERE id=? AND status='settling'").bind(new Date().toISOString(), id).run();
+          return json({ status: 'settled', winner: w.players[winnerIndex].name });
+        }
+        await db.prepare("UPDATE wagers SET status='disputed', winner_index=NULL, decided_by_sub=NULL, updated_at=? WHERE id=? AND status='settling' AND decided_by_sub=?").bind(new Date().toISOString(), id, auth.session.user.sub).run();
+      } catch { /* Leave the wager settling if payout status cannot be verified. */ }
+      throw e;
+    }
   } catch (e) { return problem(e); }
 }
