@@ -4,6 +4,13 @@ import { getWager, refresh } from './wagers.js';
 
 const columns = 'id, sender_name, message, created_at';
 
+function chatFailure(e, fallback) {
+  if (/no such table:\s*wager_messages/i.test(String(e?.message || ''))) {
+    return error('Die Chat-Tabelle fehlt in D1. Führe migrations/0002_wager_chat.sql in deiner WAGER_DB aus.', 503);
+  }
+  return error(fallback, e?.status || 502);
+}
+
 async function activeParticipant(request, env, id) {
   const auth = await requireSession(request, env);
   if (auth.response) return { response: auth.response };
@@ -40,7 +47,7 @@ export async function getChat(request, env, id) {
     ).bind(id).all();
     return json({ messages: result.results || [] });
   } catch (e) {
-    return error(e.message || 'Chat konnte nicht geladen werden.', e.status || 502);
+    return chatFailure(e, 'Chat konnte nicht geladen werden.');
   }
 }
 
@@ -75,6 +82,6 @@ export async function sendChatMessage(request, env, id) {
     ).bind(item.id, id, item.sender_sub, item.sender_name, item.message, item.created_at).run();
     return json({ message: { id: item.id, sender_name: item.sender_name, message: item.message, created_at: item.created_at } }, 201);
   } catch (e) {
-    return error(e.message || 'Nachricht konnte nicht gesendet werden.', e.status || 502);
+    return chatFailure(e, 'Nachricht konnte nicht gesendet werden.');
   }
 }
