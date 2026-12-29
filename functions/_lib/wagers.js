@@ -36,9 +36,17 @@ export async function listWagers(request, env) {
     const result = await db.prepare(`SELECT ${cols} FROM wagers WHERE status NOT IN ('cancelled','settled') ORDER BY created_at DESC LIMIT 100`).all();
     const wagers = (result.results || []).map(parse);
     if (session) {
-      // Only open wagers need payment polling. Once both payments are held, the
-      // active state is stable and polling it again would waste HugoPay API quota.
-      for (const w of wagers.filter(item => participant(item, session.user.sub) >= 0 && item.status === 'open')) await refresh(env, db, w);
+      // Only open wagers need payment polling. Claim the status check through
+      // updated_at so both participants do not issue duplicate HugoPay requests.
+      for (const w of wagers.filter(item => participant(item, session.user.sub) >= 0 && item.status === 'open')) {
+        const checkedAt = Date.now();
+        if (checkedAt - Date.parse(w.updated_at) < 3000) continue;
+        const claimedAt = new Date(checkedAt).toISOString();
+        const claim = await db.prepare(
+          "UPDATE wagers SET updated_at = ? WHERE id = ? AND status = 'open' AND updated_at = ?"
+        ).bind(claimedAt, w.id, w.updated_at).run();
+        if (claim.meta?.changes) await refresh(env, db, w);
+      }
     }
     return json({ wagers: wagers.map(w => publicWager(w, Boolean(session && participant(w, session.user.sub) >= 0))) });
   } catch (e) { return problem(e); }

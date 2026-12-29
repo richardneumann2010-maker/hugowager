@@ -70,7 +70,7 @@
     document.getElementById('createBtn').onclick=create;document.getElementById('logout').onclick=async()=>{await api('/auth/logout',{method:'POST',body:'{}'});await load()};
     document.querySelectorAll('.tab').forEach(button=>button.onclick=()=>{filter=button.dataset.filter;document.querySelectorAll('.tab').forEach(x=>x.classList.toggle('active',x===button));render()});
     document.querySelector('.sort').onclick=()=>{rows.sort((a,b)=>b.stake-a.stake);render()};document.getElementById('close').onclick=document.getElementById('modalOk').onclick=closeModal;document.getElementById('modal').onclick=e=>{if(e.target.id==='modal')closeModal()};
-    load();setInterval(()=>{if(!document.hidden)load()},10000);
+    load();setInterval(()=>{if(!document.hidden)load()},3000);
   </script>
 </body>
 </html>
