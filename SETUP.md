@@ -29,7 +29,7 @@ Die Datei `functions/` liegt im Repository-Hauptordner, parallel zu `public/`. G
 ## D1 einrichten
 
 1. Im Cloudflare-Dashboard unter **Storage & databases → D1 SQL Database** eine Datenbank anlegen.
-2. In der D1-Konsole zuerst `migrations/0001_init.sql` und danach `migrations/0002_wager_chat.sql` ausführen.
+2. In der D1-Konsole der Reihe nach `migrations/0001_init.sql`, `migrations/0002_wager_chat.sql` und `migrations/0003_tickets_and_staff.sql` ausführen.
 3. Beim Pages-Projekt unter **Settings → Bindings → Add → D1 database** die Datenbank mit dem Variablennamen `WAGER_DB` verbinden.
 4. Nach dem Ändern der Bindings erneut deployen.
 
@@ -48,6 +48,12 @@ Diese URLs vorher im HugoSMP-Konto registrieren. Die App braucht einen HugoAuth-
 ## Wager-Chat
 
 Der private Chat erscheint für die beiden Teilnehmer, sobald beide HugoPay-Zahlungen bestätigt sind. Er nutzt dieselbe `WAGER_DB`-Bindung. Wenn deine D1-Datenbank schon eingerichtet ist, führe dort zusätzlich `migrations/0002_wager_chat.sql` aus.
+
+## Support-Tickets und Moderation
+
+Wenn ein Wager streitig wird, erstellt die Website automatisch ein Ticket mit den beiden Spielern als Teilnehmern. Owner und Moderatoren sehen neue Nachrichten als ungelesene Tickets im Seitenkopf. Der Owner `SirRichardTHC` kann im Ticketbereich Moderatoren anhand ihres HugoAuth-Spielernamens hinzufügen oder entfernen. Ein neu hinzugefügter Moderator muss sich einmal anmelden, damit das HugoAuth-Konto fest verknüpft wird. Moderatoren verwalten Tickets, aber keine Auszahlungen.
+
+Wenn deine D1-Datenbank schon eingerichtet ist, führe zusätzlich `migrations/0003_tickets_and_staff.sql` aus.
 
 ## Lokal mit Wrangler
 

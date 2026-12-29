@@ -1,6 +1,7 @@
 import { error, json, readJson, randomId, assertSameOrigin } from './http.js';
 import { getSession, requireSession } from './auth.js';
 import { createPayment, hugoApi } from './hugo.js';
+import { createDisputeTicket } from './tickets.js';
 
 const kits = ['Sword', 'Axe', 'Mace', 'UHC', 'Netherite OP', 'Pot', 'SMP', 'HugoSMP', 'Vanilla'];
 const cols = 'id, pot, kit, stake, status, creator_sub, players_json, payment_ids_json, payment_states_json, vote0, vote1, winner_index, created_at, updated_at';
@@ -46,6 +47,9 @@ export async function listWagers(request, env) {
           "UPDATE wagers SET updated_at = ? WHERE id = ? AND status = 'open' AND updated_at = ?"
         ).bind(claimedAt, w.id, w.updated_at).run();
         if (claim.meta?.changes) await refresh(env, db, w);
+      }
+      for (const w of wagers.filter(item => participant(item, session.user.sub) >= 0 && item.status === 'disputed')) {
+        try { await createDisputeTicket(db, w); } catch { /* Keep wager browsing available if the ticket migration is still pending. */ }
       }
     }
     return json({ wagers: wagers.map(w => publicWager(w, Boolean(session && participant(w, session.user.sub) >= 0))) });
@@ -165,6 +169,7 @@ export async function reportResult(request, env, id) {
       }
     } else if (w.vote0 !== null && w.vote1 !== null && w.vote0 !== w.vote1) {
       await db.prepare("UPDATE wagers SET status='disputed', updated_at=? WHERE id=? AND status='active'").bind(new Date().toISOString(), id).run();
+      await createDisputeTicket(db, w);
     }
     w = await getWager(db, id);
     return json({ status: w.status, confirmed: Number(w.vote0 !== null) + Number(w.vote1 !== null), winner: w.status === 'settled' ? w.players[w.winner_index].name : null });
