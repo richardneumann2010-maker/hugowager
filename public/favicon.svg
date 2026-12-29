@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-labelledby="title">
+  <title id="title">HugoWager</title>
+  <defs>
+    <linearGradient id="blade" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#d5ff9b"/>
+      <stop offset="1" stop-color="#8edb42"/>
+    </linearGradient>
+  </defs>
+  <rect x="18" y="18" width="476" height="476" rx="112" fill="#101510"/>
+  <rect x="19.5" y="19.5" width="473" height="473" rx="110.5" fill="none" stroke="#35432e" stroke-width="3"/>
+  <path d="M103 121h63l31 183 59-85 59 85 31-183h63l-58 270h-56l-39-56-39 56h-56z" fill="url(#blade)"/>
+  <path d="m246 220 10-14 10 14-10 15z" fill="#f2ffe3"/>
+  <path d="M256 234v85" stroke="#101510" stroke-width="12" stroke-linecap="round" opacity=".55"/>
+</svg>
