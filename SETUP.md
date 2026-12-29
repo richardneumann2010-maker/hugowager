@@ -29,7 +29,7 @@ Die Datei `functions/` liegt im Repository-Hauptordner, parallel zu `public/`. G
 ## D1 einrichten
 
 1. Im Cloudflare-Dashboard unter **Storage & databases → D1 SQL Database** eine Datenbank anlegen.
-2. In der D1-Konsole den Inhalt von `migrations/0001_init.sql` ausführen.
+2. In der D1-Konsole zuerst `migrations/0001_init.sql` und danach `migrations/0002_wager_chat.sql` ausführen.
 3. Beim Pages-Projekt unter **Settings → Bindings → Add → D1 database** die Datenbank mit dem Variablennamen `WAGER_DB` verbinden.
 4. Nach dem Ändern der Bindings erneut deployen.
 
@@ -44,6 +44,10 @@ In **Pages → Settings → Variables and Secrets** für Production eintragen:
 - Für `SESSION_SECRET` eine lange zufällige Zeichenfolge erzeugen, etwa mit `node -e "console.log(require('crypto').randomBytes(32).toString('base64url'))"`.
 
 Diese URLs vorher im HugoSMP-Konto registrieren. Die App braucht einen HugoAuth-Testclient und einen HugoPay-Testschlüssel. Für echte Wagers muss HugoSMP das Projekt samt Regeln freigeben; danach `HUGO_MODE=live` und ausschließlich Live-Zugangsdaten setzen. Die Websitebetreiber-Accounts können laut HugoSMP nicht auf der eigenen Website bezahlen oder Geld erhalten.
+
+## Wager-Chat
+
+Der private Chat erscheint für die beiden Teilnehmer, sobald beide HugoPay-Zahlungen bestätigt sind. Er nutzt dieselbe `WAGER_DB`-Bindung. Wenn deine D1-Datenbank schon eingerichtet ist, führe dort zusätzlich `migrations/0002_wager_chat.sql` aus.
 
 ## Lokal mit Wrangler
 

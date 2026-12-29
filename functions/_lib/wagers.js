@@ -12,7 +12,7 @@ async function update(db, w) {
   await db.prepare('UPDATE wagers SET status=?, players_json=?, payment_ids_json=?, payment_states_json=?, vote0=?, vote1=?, winner_index=?, updated_at=? WHERE id=?')
     .bind(w.status, JSON.stringify(w.players), JSON.stringify(w.paymentIds), JSON.stringify(w.paymentStates), w.vote0 ?? null, w.vote1 ?? null, w.winner_index ?? null, new Date().toISOString(), w.id).run();
 }
-async function refresh(env, db, w) {
+export async function refresh(env, db, w) {
   if (w.status === 'settling') {
     const pot = await hugoApi(env, `/v1/pots/${encodeURIComponent(w.pot)}`);
     if (pot.state === 'settled') { w.status = 'settled'; w.winner_index = w.vote0; }
